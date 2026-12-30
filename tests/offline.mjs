@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+import { pickTestLineup } from './capacity-space.browser.mjs';
+
+const entry = resolve(process.argv[2] ?? '打开峡谷情报.html');
+const captures = resolve(process.argv[3] ?? '.cache/qa/offline');
+await mkdir(captures, { recursive: true });
+const browser = await chromium.launch(process.env.HOK_BROWSER
+  ? { executablePath: process.env.HOK_BROWSER }
+  : { channel: 'chrome' });
+
+try {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', offline: true });
+  const page = await context.newPage();
+  const errors = [];
+  const network = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  page.on('request', (request) => { if (/^https?:/u.test(request.url())) network.push(request.url()); });
+  await page.goto(pathToFileURL(entry).href);
+  await page.getByRole('heading', { name: '英雄热度' }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.onLine), false);
+  assert.equal(await page.locator('.hero-art').evaluate(async (art) => { await art.decode(); return art.naturalWidth; }), 1448);
+
+  assert.equal(await page.locator('.hero-banner input').count(), 0);
+  const beforeSelection = page.url();
+  await page.locator('.lane-node[data-lane="游走"]').click();
+  await page.locator('.hex-cell[data-hero-id="113"]').click();
+  const profile = page.locator('.profile-panel');
+  const title = profile.locator('.profile-identity h4');
+  assert.equal((await title.innerText()).trim(), '庄周');
+  assert.equal((await profile.locator('.rank-label').textContent()).trim(), '游走百分位');
+  await page.locator('.meta-lanes').getByRole('button', { name: '游走' }).click();
+  assert.equal(await page.locator('.lane-node').count(), 5);
+  await page.locator('.lane-node[data-lane="中路"]').click();
+  await page.locator('.hex-cell[data-hero-id="142"]').click();
+  assert.equal((await title.innerText()).trim(), '安琪拉');
+  assert.equal((await profile.locator('.rank-label').textContent()).trim(), '中路百分位');
+  assert.equal(page.url(), beforeSelection);
+  assert.equal(await page.locator('#hero-detail').count(), 0);
+  await page.locator('#meta').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: resolve(captures, '01-angela-profile.png') });
+
+  const tabs = profile.getByRole('group', { name: '英雄档案内容' });
+  await tabs.getByRole('button', { name: '基础指标' }).click();
+  assert.equal(await profile.locator('.rank-label').count(), 0);
+  assert.match(await profile.getByRole('figure', { name: '红蓝方胜率' }).innerText(), /蓝方[\s\S]*45\.34%[\s\S]*红方[\s\S]*46\.22%/u);
+  assert.deepEqual(await tabs.getByRole('button').allTextContents(), ['实战数值', '基础指标']);
+  assert.match(await profile.locator('.duration-highest').innerText(), /18 分钟以上[\s\S]*46\.67%/u);
+  assert.equal(await profile.locator('.hero-duration select').count(), 0);
+  assert.doesNotMatch(await profile.innerText(), /巅峰万强|分段未注明/u);
+  assert.equal(await profile.locator('.side-rates figcaption').innerText(), '红蓝方胜率');
+  assert.equal(await profile.locator('.duration-heading').innerText(), '对局时长');
+  assert.deepEqual(await profile.locator('.duration-averages b').allTextContents(), ['13:28', '13:29']);
+
+  const nav = page.getByRole('navigation', { name: '三个分析阶段' });
+  const lineup = page.locator('#lineup');
+  const draft = page.locator('#draft');
+  const readChart = () => lineup.locator('.score-mark').evaluateAll(nodes=>nodes.map(n=>n.dataset.score));
+  await nav.getByRole('button', {name:'阵容评估', exact:true}).click();
+  await pickTestLineup(page);
+  const capacity = lineup.getByRole('region', { name: '同分路表现', exact: true });
+  assert.equal(await capacity.locator('.capacity-shared .capacity-guide').count(), 6);
+  await capacity.getByRole('button', { name: '弹开比较', exact: true }).click();
+  assert.equal(await capacity.locator('.corner-main').count(), 1);
+  assert.equal(await capacity.locator('.corner-mini').count(), 4);
+  assert.equal(await capacity.locator('.corner-pick').count(), 4);
+  assert.equal(await capacity.locator('.solo-label').count(), 6);
+  assert.equal(await capacity.locator('.corner-view .capacity-shared .capacity-guide').count(), 30);
+  assert.equal(await capacity.getByRole('slider').count(), 0);
+  await capacity.getByRole('button', { name: '径向柱图' }).click();
+  assert.equal(await capacity.locator('.radial-sector').count(), 6);
+  assert.equal(await capacity.locator('.radial-bar').count(), 30);
+  assert.equal(await capacity.locator('.ring-hero').count(), 5);
+  await capacity.getByRole('button', { name: '晶体空间' }).click();
+  assert.equal(await lineup.locator('.rating-number strong').textContent(),'90');
+  assert.deepEqual(await readChart(), ['20','20','20','10','20']);
+  const terrain = lineup.getByRole('region', { name: '三维能力地形图', exact: true });
+  const surface = () => terrain.locator('canvas').evaluate(canvas => canvas.toDataURL());
+  const demoSurface = await surface();
+  await lineup.locator('.route-row[data-lane="游走"]').click();
+  await lineup.locator('.lineup-options [data-id="184"]').click();
+  assert.equal(await lineup.locator('.rating-number strong').textContent(),'84');
+  assert.deepEqual(await readChart(), ['12','12','20','20','20']);
+  assert.equal(await terrain.locator('.terrain-hero[data-hero="184"]').count(), 1);
+  assert.notEqual(await surface(), demoSurface);
+  await lineup.getByRole('button', {name:'撤销',exact:true}).click();
+  assert.equal(await lineup.locator('.rating-number strong').textContent(),'90');
+  assert.equal(await surface(), demoSurface);
+  assert.deepEqual(await lineup.locator('.lineup-stage-actions button').evaluateAll(nodes=>nodes.map(n=>n.textContent.trim())), ['撤销','清空']);
+  await lineup.getByRole('button', {name:'清空',exact:true}).click();
+  const manual = [123,130,142,169,105];
+  for (const [i,id] of manual.entries()) {
+    await lineup.locator('.lineup-slot').nth(i).click();
+    await lineup.locator('.lineup-options [data-id="'+id+'"]').click();
+  }
+  assert.equal(await lineup.locator('.rating-number strong').textContent(),'96');
+  await lineup.getByRole('button', {name:'评分明细', exact:true}).click();
+  assert.equal(await lineup.locator('.rating-line').count(),5);
+  assert.ok(await lineup.locator('.rating-reason[data-earned=false]').count()>0);
+  assert.match(await lineup.locator('.rating-list').innerText(), /缺少团队续航/);
+  await lineup.getByRole('button', {name:'收起明细', exact:true}).click();
+  assert.equal(await lineup.locator('.rating-reason').count(),0);
+  assert.doesNotMatch(await lineup.innerText(), /敌方|双方|对位|对手/u);
+  assert.equal(await lineup.locator('.lineup-slot').count(),5);
+  assert.equal(await lineup.locator('.lineup-detail,.teammate-cell').count(),0);
+  const before = await readChart();
+  assert.equal(await lineup.locator('.route-row image').count(), 5);
+  assert.deepEqual(before, ['20','20','20','16','20']);
+  assert.equal(await lineup.locator('.rating-modes').count(),0);
+  assert.equal(await draft.locator('.draft-occupant[data-hero-id]').count(),0);
+  await page.screenshot({path:resolve(captures,'02-angela-houyi.png')});
+  await draft.getByRole('button', {name:'载入示范禁选'}).click();
+  assert.deepEqual(await readChart(),before);
+  await lineup.locator('.lineup-slot[data-lane="中路"]').click();
+  const options = lineup.locator('.lineup-options img');
+  assert.ok(await options.count() > 0);
+  assert.ok(await options.evaluateAll(async images => {
+    await Promise.all(images.map(img => img.decode()));
+    return images.every(img => img.naturalWidth > 0 && img.src.startsWith('data:image/'));
+  }));
+  await lineup.locator('.lineup-options [data-id="106"] img').click();
+  const after = await readChart();
+  assert.equal(after.length,5);
+  assert.equal(await lineup.locator('.lineup-slot[data-lane="中路"]').getAttribute('data-hero-id'),'106');
+  assert.equal(await lineup.locator('.rating-swap').count(),0);
+  assert.equal(await lineup.locator('.rating-reason,.rating-losses,.lineup-description').count(),0);
+  await page.screenshot({path:resolve(captures,'03-xiaoqiao-houyi.png')});
+  await draft.getByRole('button', {name:'清空', exact:true}).click();
+  assert.deepEqual(await readChart(),after);
+  await lineup.getByRole('button', {name:'撤销', exact:true}).click();
+  assert.deepEqual(await readChart(),before);
+  assert.equal(await draft.locator('.draft-occupant[data-hero-id]').count(),0);
+  await draft.getByRole('button', {name:'撤销', exact:true}).click();
+  assert.equal(await draft.locator('.draft-occupant[data-hero-id]').count(),12);
+  await page.getByRole('button', {name:'同屏总览'}).click();
+  await page.screenshot({path:resolve(captures,'04-overview.png')});
+  assert.deepEqual(network, []);
+  assert.deepEqual(errors, []);
+  console.log('Offline file passed in-place hero selection, lineup routes and independent roster changes.');
+  console.log(captures);
+} finally {
+  await browser.close();
+}

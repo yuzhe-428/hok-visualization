@@ -1,0 +1,72 @@
+.lineup-combat {
+  container-type:inline-size;
+  --plot-height:clamp(205px,calc(100svh - 547px),275px);
+  margin-top:12px;
+}
+.combat-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.09fr);gap:12px}
+@container (min-width:1140px) {
+  .combat-grid {grid-template-columns:minmax(0,1.16fr) minmax(0,1fr)}
+}
+.combat-card {padding:13px 17px 14px;container-type:inline-size}
+.combat-head {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:25px;margin-bottom:6px}
+.combat-head h3 {font-size:1.1rem;white-space:nowrap}
+.heat-reading {display:flex;justify-content:flex-end;min-height:24px;margin-bottom:3px}
+.heat-scale,.combat-reading {display:flex;align-items:center;color:#afc1d7;font-size:.78rem;gap:7px}
+.combat-reading {gap:12px;color:#d7e2f0;font-variant-numeric:tabular-nums;line-height:1.35}
+.heat-scale span {font:12px var(--mono)}
+.heat-scale i {width:86px;height:9px;border-radius:2px;background:linear-gradient(90deg,#233248,#2b4a66,#346987,#439caa,#93e0c5)}
+.heat-grid {height:var(--plot-height);display:grid;grid-template-rows:23px repeat(5,minmax(0,1fr));gap:4px;user-select:none}
+.heat-labels,.heat-row {display:grid;grid-template-columns:minmax(93px,1.36fr) repeat(6,minmax(0,1fr));gap:4px;align-items:stretch}
+.heat-labels {font-size:clamp(11px,2.15cqw,13px);color:#afc1d6;text-align:center;align-items:center}
+.heat-labels span:first-child {text-align:left;padding-inline-start:3px}
+.heat-hero {display:flex;align-items:center;gap:8px;font-size:.85rem}
+.heat-hero img {border-radius:50%;width:26px;height:26px;border:1.5px solid}
+.heat-hero b {font-weight:600;line-height:1.18}
+.heat-cell {display:grid;place-items:center;border-radius:4px;font:600 clamp(12px,2.34cqw,15px) var(--mono);cursor:default}
+.heat-cell:is(:hover,:focus-visible) {outline:2px solid #e7f2ff;outline-offset:-2px}
+.heat-row[data-muted=true] {opacity:.42}
+.heat-row[data-linked=true] .heat-cell {box-shadow:inset 0 0 0 1px #cfecff5c}
+.route-map .route-row[data-linked=true] .route-focus {fill:#24364c}
+.app[data-motion=on] .heat-row {transition:opacity .13s}
+@media(min-width:951px) {
+  .app:not(.overview-mode) .stage-lineup {scroll-margin-top:77px}
+  .app:not(.overview-mode) .stage-lineup .stage-heading {align-items:center;margin-bottom:10px}
+  .app:not(.overview-mode) .stage-lineup .stage-heading>div:first-child {display:flex;align-items:center;gap:13px}
+  .app:not(.overview-mode) .stage-lineup .stage-heading h2 {font-size:clamp(1.3rem,1.85vw,1.72rem);margin:0}
+  .app:not(.overview-mode) .stage-lineup .lineup-sheet:has(.lineup-review) {padding:10px 17px 5px}
+  .app:not(.overview-mode) .lineup-review .rating-number strong {font-size:1.72rem}
+  .app:not(.overview-mode) .lineup-review .rating-overall h3 {font-size:1.12rem}
+  .app:not(.overview-mode) .lineup-review .route-view {margin:4px 0 0}
+}
+@container (max-width:1080px) {
+  .combat-grid {gap:9px;grid-template-columns:minmax(0,1fr) minmax(0,1.14fr)}
+  .combat-card {padding-inline:11px}
+}
+@container (max-width:860px) {
+  .combat-grid {grid-template-columns:minmax(0,1fr);gap:10px;--plot-height:242px}
+}
+@container (max-width:550px) {
+  .heat-grid {grid-template-rows:32px repeat(5,minmax(0,1fr));gap:3px}
+  .heat-labels,.heat-row {grid-template-columns:minmax(69px,1.55fr) repeat(6,minmax(0,1fr));gap:3px}
+  .heat-labels span:not(:first-child) {width:2.25em;justify-self:center;font-size:11.5px;line-height:1.2}
+  .heat-hero img {width:22px;height:22px}
+  .heat-hero {font-size:.75rem;gap:4px}
+  .combat-head h3 {font-size:1rem}
+  .combat-reading {font-size:11.5px;gap:6px}
+  .heat-scale {font-size:11px;gap:4px}
+  .heat-scale i {width:64px}
+}
+@container (max-width:405px) {
+  .combat-head {gap:4px}
+  .combat-reading {font-size:10.5px;gap:4px}
+  .combat-reading strong {display:none}
+  .combat-head h3 {font-size:.9rem}
+  .heat-hero img {display:none}
+  .heat-labels,.heat-row {grid-template-columns:52px repeat(6,minmax(0,1fr));gap:2px}
+  .heat-cell {font-size:clamp(10px,3.2cqw,12px)}
+  .heat-hero {font-size:.71rem}
+}
+@container (max-width:336px) {
+  .combat-head:has(.combat-reading) h3 {display:none}
+  .combat-reading {font-size:11px;flex:1;justify-content:center}
+}
